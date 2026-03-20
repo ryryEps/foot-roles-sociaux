@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPS PRO - Arbitre vs Coach</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .tab-active { border-bottom: 4px solid white; font-weight: 800; }
+        .modal-animate { animation: fadeIn 0.1s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+        
+        .exit-selector {
+            display: none;
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            background: white;
+            z-index: 20;
+            border-radius: 20px 20px 0 0;
+            box-shadow: 0 -10px 25px -5px rgba(0, 0, 0, 0.2);
+        }
+        .exit-selector.active { display: block; animation: slideUp 0.2s ease-out; }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+        #pdf-export-zone {
+            position: absolute;
+            left: -9999px;
+            top: -9999px;
+            width: 800px;
+            background: white;
+            color: black;
+            padding: 40px;
+        }
+
+        #custom-confirm {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.8);
+            z-index: 200;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- DIALOGUE DE CONFIRMATION PERSO -->
+    <div id="custom-confirm">
+        <div class="bg-white p-8 rounded-[32px] max-w-sm w-full text-center shadow-2xl modal-animate">
+            <div class="text-4xl mb-4">⚠️</div>
+            <h3 class="text-xl font-black uppercase mb-2">Quitter le module ?</h3>
+            <p class="text-slate-500 text-sm mb-8">Toutes les données de la session actuelle seront perdues.</p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirm()" class="flex-1 py-4 bg-slate-100 text-slate-400 rounded-2xl font-black uppercase text-xs">Annuler</button>
+                <button onclick="confirmQuit()" class="flex-1 py-4 bg-red-600 text-white rounded-2xl font-black uppercase text-xs shadow-lg">Quitter</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ÉCRAN DE SÉLECTION -->
+    <div id="role-selector" class="fixed inset-0 z-[100] bg-slate-900 flex flex-col items-center justify-center p-6 text-white text-center">
+        <h1 class="text-4xl font-black mb-2 uppercase tracking-tighter italic text-blue-400">EPS PRO VIBE</h1>
+        <p class="text-slate-400 mb-12 text-sm uppercase tracking-widest text-balance">Choisir un module de travail</p>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-2xl">
+            <button onclick="initReferee()" class="bg-white text-slate-900 p-10 rounded-[40px] shadow-2xl flex flex-col items-center gap-6 hover:bg-blue-50 transition-all active:scale-95 group">
+                <div class="bg-blue-100 p-6 rounded-full group-hover:bg-blue-200 transition-colors text-blue-600">
+                    <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path></svg>
+                </div>
+                <div class="text-center">
+                    <span class="block text-2xl font-black uppercase tracking-tight">ARBITRAGE</span>
+                    <span class="text-xs font-bold text-slate-400 uppercase italic">Match, Fautes & Sanctions</span>
+                </div>
+            </button>
+
+            <button onclick="initCoach()" class="bg-blue-600 text-white p-10 rounded-[40px] shadow-2xl flex flex-col items-center gap-6 hover:bg-blue-700 transition-all active:scale-95 group">
+                <div class="bg-blue-500 p-6 rounded-full group-hover:bg-blue-400 transition-colors">
+                    <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z"></path></svg>
+                </div>
+                <div class="text-center">
+                    <span class="block text-2xl font-black uppercase tracking-tight">COACHING</span>
+                    <span class="text-xs font-bold text-blue-200 uppercase italic">Stats & Possession</span>
+                </div>
+            </button>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <header id="main-header" class="bg-slate-900 text-white p-4 shadow-xl sticky top-0 z-50 hidden">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <button onclick="askQuit()" class="text-[10px] bg-red-600/20 text-red-400 px-4 py-2 rounded-full border border-red-600/30 hover:bg-red-600 hover:text-white transition-all uppercase font-black">Quitter</button>
+            <h1 id="view-title" class="font-black uppercase tracking-tighter text-sm text-blue-400 italic">EPS PRO</h1>
+            <div id="chrono-display" class="text-xl font-mono bg-slate-800 border border-slate-700 px-4 py-1 rounded-lg font-bold">00:00</div>
+        </div>
+    </header>
+
+    <!-- MODULE ARBITRE -->
+    <div id="module-referee" class="hidden flex-1 flex flex-col">
+        <nav class="bg-slate-800 text-white shadow-lg sticky top-[68px] z-40">
+            <div class="max-w-4xl mx-auto flex">
+                <button onclick="switchRefTab('match')" id="ref-tab-match" class="flex-1 py-4 text-center tab-active uppercase text-[10px] font-black tracking-widest italic">Arbitrage</button>
+                <button onclick="switchRefTab('history')" id="ref-tab-history" class="flex-1 py-4 text-center uppercase text-[10px] font-black tracking-widest italic">Journal</button>
+                <button onclick="switchRefTab('settings')" id="ref-tab-settings" class="px-4 py-4 text-center">⚙️</button>
+            </div>
+        </nav>
+        <main class="flex-1 p-4 max-w-4xl mx-auto w-full pb-20">
+            <!-- MATCH VIEW (CONSOLIDÉE COMME V2) -->
+            <section id="ref-sec-match" class="space-y-6">
+                <div class="grid grid-cols-2 gap-4">
+                    <!-- TEAM A -->
+                    <div class="bg-white rounded-3xl p-4 shadow-md border-b-8 border-blue-500 text-center flex flex-col gap-2 relative">
+                        <h2 id="ref-name-A" class="font-black text-lg truncate uppercase text-blue-600">TEAM A</h2>
+                        <div id="ref-score-A" class="text-6xl font-black py-2">0</div>
+                        <button onclick="openRefModal('goal', 'A')" class="w-full py-4 bg-emerald-500 text-white rounded-2xl font-black shadow-lg mb-2 uppercase italic">But !</button>
+                        
+                        <!-- BLOC FAUTES V2 STYLE AVEC PENALTY -->
+                        <div class="bg-slate-50 p-2 rounded-xl mb-2">
+                             <div class="flex justify-between items-center mb-1">
+                                <span class="text-[9px] font-black text-slate-400 uppercase">Fautes</span>
+                                <span id="ref-count-fault-A" class="text-sm font-black text-blue-600">0</span>
+                             </div>
+                             <div class="grid grid-cols-2 gap-1 mb-1">
+                                <button onclick="openRefModal('fault', 'A')" class="py-2 bg-white border border-slate-200 rounded-lg text-[9px] font-black uppercase">C. Franc</button>
+                                <button onclick="openRefModal('penalty', 'A')" class="py-2 bg-slate-900 text-white rounded-lg text-[9px] font-black uppercase italic">Penalty</button>
+                             </div>
+                             <div class="grid grid-cols-2 gap-1">
+                                <button onclick="openRefModal('yellow', 'A')" class="py-2 bg-amber-400 rounded-lg shadow-sm"></button>
+                                <button onclick="openRefModal('red', 'A')" class="py-2 bg-red-600 rounded-lg shadow-sm"></button>
+                             </div>
+                        </div>
+
+                        <button onclick="openExitSelector('A')" class="py-3 bg-slate-100 text-slate-700 rounded-xl font-black text-[10px] uppercase">Sorties</button>
+                        <div id="exit-selector-A" class="exit-selector p-4 border-t-4 border-blue-500">
+                            <div class="flex justify-between items-center mb-4"><span class="text-[10px] font-black uppercase">Type de sortie</span><button onclick="closeExitSelector('A')">✕</button></div>
+                            <div class="grid gap-2">
+                                <button onclick="openRefModal('touch', 'A'); closeExitSelector('A')" class="py-3 bg-slate-50 rounded-xl font-bold text-xs uppercase text-blue-600">Touche</button>
+                                <button onclick="openRefModal('corner', 'A'); closeExitSelector('A')" class="py-3 bg-slate-50 rounded-xl font-bold text-xs uppercase text-blue-600">Corner</button>
+                                <button onclick="openRefModal('goalKick', 'A'); closeExitSelector('A')" class="py-3 bg-slate-50 rounded-xl font-bold text-xs uppercase text-blue-600">6 Mètres</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TEAM B -->
+                    <div class="bg-white rounded-3xl p-4 shadow-md border-b-8 border-red-500 text-center flex flex-col gap-2 relative">
+                        <h2 id="ref-name-B" class="font-black text-lg truncate uppercase text-red-600">TEAM B</h2>
+                        <div id="ref-score-B" class="text-6xl font-black py-2">0</div>
+                        <button onclick="openRefModal('goal', 'B')" class="w-full py-4 bg-emerald-500 text-white rounded-2xl font-black shadow-lg mb-2 uppercase italic">But !</button>
+                        
+                        <!-- BLOC FAUTES V2 STYLE AVEC PENALTY -->
+                        <div class="bg-slate-50 p-2 rounded-xl mb-2">
+                             <div class="flex justify-between items-center mb-1">
+                                <span class="text-[9px] font-black text-slate-400 uppercase">Fautes</span>
+                                <span id="ref-count-fault-B" class="text-sm font-black text-red-600">0</span>
+                             </div>
+                             <div class="grid grid-cols-2 gap-1 mb-1">
+                                <button onclick="openRefModal('fault', 'B')" class="py-2 bg-white border border-slate-200 rounded-lg text-[9px] font-black uppercase">C. Franc</button>
+                                <button onclick="openRefModal('penalty', 'B')" class="py-2 bg-slate-900 text-white rounded-lg text-[9px] font-black uppercase italic">Penalty</button>
+                             </div>
+                             <div class="grid grid-cols-2 gap-1">
+                                <button onclick="openRefModal('yellow', 'B')" class="py-2 bg-amber-400 rounded-lg shadow-sm"></button>
+                                <button onclick="openRefModal('red', 'B')" class="py-2 bg-red-600 rounded-lg shadow-sm"></button>
+                             </div>
+                        </div>
+
+                        <button onclick="openExitSelector('B')" class="py-3 bg-slate-100 text-slate-700 rounded-xl font-black text-[10px] uppercase">Sorties</button>
+                        <div id="exit-selector-B" class="exit-selector p-4 border-t-4 border-red-500">
+                            <div class="flex justify-between items-center mb-4"><span class="text-[10px] font-black uppercase">Type de sortie</span><button onclick="closeExitSelector('B')">✕</button></div>
+                            <div class="grid gap-2">
+                                <button onclick="openRefModal('touch', 'B'); closeExitSelector('B')" class="py-3 bg-slate-50 rounded-xl font-bold text-xs uppercase text-red-600">Touche</button>
+                                <button onclick="openRefModal('corner', 'B'); closeExitSelector('B')" class="py-3 bg-slate-50 rounded-xl font-bold text-xs uppercase text-red-600">Corner</button>
+                                <button onclick="openRefModal('goalKick', 'B'); closeExitSelector('B')" class="py-3 bg-slate-50 rounded-xl font-bold text-xs uppercase text-red-600">6 Mètres</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="toggleChrono()" id="ref-btn-chrono" class="w-full py-6 bg-slate-900 text-white rounded-3xl font-black text-xl shadow-xl uppercase italic">Démarrer Match</button>
+                <button id="ref-btn-export" onclick="exportRefPDF()" class="hidden w-full py-4 bg-blue-600 text-white rounded-2xl font-black uppercase shadow-lg italic">Exporter Bilan Arbitrage PDF</button>
+            </section>
+
+            <!-- HISTORY VIEW -->
+            <section id="ref-sec-history" class="hidden space-y-4">
+                <div id="ref-history-list" class="space-y-3"></div>
+            </section>
+
+            <!-- SETTINGS VIEW -->
+            <section id="ref-sec-settings" class="hidden space-y-4">
+                <div class="bg-white p-6 rounded-3xl shadow-md space-y-6">
+                    <h3 class="font-black uppercase text-slate-400 text-xs tracking-widest italic">Noms des Équipes</h3>
+                    <input type="text" id="ref-input-A" placeholder="NOM ÉQUIPE A" class="w-full p-4 bg-slate-50 border-2 rounded-xl font-bold uppercase">
+                    <input type="text" id="ref-input-B" placeholder="NOM ÉQUIPE B" class="w-full p-4 bg-slate-50 border-2 rounded-xl font-bold uppercase">
+                    <button onclick="saveRefSettings()" class="w-full py-5 bg-blue-600 text-white rounded-2xl font-black uppercase shadow-lg">Appliquer</button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODULE COACH -->
+    <div id="module-coach" class="hidden flex-1 flex flex-col">
+        <nav class="bg-blue-800 text-white shadow-lg sticky top-[68px] z-40">
+            <div class="max-w-4xl mx-auto flex">
+                <button onclick="switchCoachTab('live')" id="coach-tab-live" class="flex-1 py-4 text-center tab-active uppercase text-[10px] font-black tracking-widest italic">Direct</button>
+                <button onclick="switchCoachTab('stats')" id="coach-tab-stats" class="flex-1 py-4 text-center uppercase text-[10px] font-black tracking-widest italic">Stats</button>
+                <button onclick="switchCoachTab('config')" id="coach-tab-config" class="px-4 py-4 text-center">⚙️</button>
+            </div>
+        </nav>
+
+        <main class="flex-1 p-4 max-w-4xl mx-auto w-full pb-20">
+            <div id="coach-sec-live" class="space-y-6">
+                <div class="bg-white p-6 rounded-3xl shadow-md space-y-6">
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-black uppercase text-slate-400 text-[10px] tracking-widest italic">Possession Live</h3>
+                        <div id="coach-possession" class="text-2xl font-black italic text-blue-600">50% / 50%</div>
+                    </div>
+                    <div class="flex gap-2 p-1 bg-slate-100 rounded-2xl">
+                        <button onclick="setCoachPhase('attack')" id="coach-btn-attack" class="flex-1 py-5 rounded-xl font-black uppercase text-sm bg-blue-600 text-white shadow-lg italic">⚽ Mon Équipe</button>
+                        <button onclick="setCoachPhase('defense')" id="coach-btn-defense" class="flex-1 py-5 rounded-xl font-black uppercase text-sm text-slate-400 italic">🛡️ Adversaire</button>
+                    </div>
+                    <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden flex">
+                        <div id="coach-bar-attack" class="h-full bg-blue-500 transition-all duration-500" style="width: 50%"></div>
+                        <div id="coach-bar-defense" class="h-full bg-slate-300 transition-all duration-500" style="width: 50%"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="openCoachModal('tir')" class="py-8 bg-white rounded-3xl shadow-sm border-b-4 border-slate-200 flex flex-col items-center gap-2 active:scale-95">
+                        <span class="text-4xl">👟</span>
+                        <span class="font-black uppercase text-[10px] tracking-widest">Tir</span>
+                    </button>
+                    <button onclick="openCoachModal('but')" class="py-8 bg-white rounded-3xl shadow-sm border-b-4 border-emerald-400 flex flex-col items-center gap-2 active:scale-95">
+                        <span class="text-4xl">🎯</span>
+                        <span class="font-black uppercase text-[10px] tracking-widest text-emerald-600 italic">But !</span>
+                    </button>
+                    <button onclick="openCoachModal('passe')" class="py-8 bg-white rounded-3xl shadow-sm border-b-4 border-blue-400 flex flex-col items-center gap-2 active:scale-95">
+                        <span class="text-4xl">➡️</span>
+                        <span class="font-black uppercase text-[10px] tracking-widest text-blue-600">Passe</span>
+                    </button>
+                    <button onclick="openCoachModal('conduite')" class="py-8 bg-white rounded-3xl shadow-sm border-b-4 border-amber-400 flex flex-col items-center gap-2 active:scale-95">
+                        <span class="text-4xl">🏃</span>
+                        <span class="font-black uppercase text-[10px] tracking-widest text-amber-600">Conduite</span>
+                    </button>
+                </div>
+
+                <button onclick="toggleChrono()" id="coach-btn-chrono" class="w-full py-6 bg-slate-900 text-white rounded-3xl font-black text-xl uppercase shadow-xl italic">Démarrer Session</button>
+                <div id="coach-export-container" class="hidden">
+                    <button onclick="exportCoachPDF()" class="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black uppercase shadow-lg italic">Exporter Bilan Coach PDF</button>
+                </div>
+            </div>
+
+            <div id="coach-sec-stats" class="hidden space-y-6">
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-slate-200"><p class="text-[10px] font-black text-slate-400 uppercase">Tirs</p><p id="stat-count-tir" class="text-3xl font-black">0</p></div>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-emerald-400"><p class="text-[10px] font-black text-emerald-400 uppercase">Buts</p><p id="stat-count-but" class="text-3xl font-black">0</p></div>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-blue-400"><p class="text-[10px] font-black text-blue-400 uppercase">Passes</p><p id="stat-count-passe" class="text-3xl font-black">0</p></div>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-amber-400"><p class="text-[10px] font-black text-amber-400 uppercase">Conduites</p><p id="stat-count-conduite" class="text-3xl font-black">0</p></div>
+                </div>
+                <div class="space-y-3">
+                    <h3 class="font-black uppercase text-slate-400 text-[10px] tracking-widest italic px-2">Journal Technique</h3>
+                    <div id="coach-log-list" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <div id="coach-sec-config" class="hidden space-y-4">
+                <div class="bg-white p-6 rounded-3xl shadow-md space-y-6">
+                    <h3 class="font-black uppercase text-slate-400 text-xs tracking-widest italic">Configuration Équipes</h3>
+                    <input type="text" id="coach-input-myteam" placeholder="NOM DE MON ÉQUIPE" class="w-full p-4 bg-slate-50 border-2 rounded-xl font-bold uppercase">
+                    <input type="text" id="coach-input-opp" placeholder="NOM DE L'ADVERSAIRE" class="w-full p-4 bg-slate-50 border-2 rounded-xl font-bold uppercase">
+                    <button onclick="saveCoachSettings()" class="w-full py-5 bg-blue-600 text-white rounded-2xl font-black uppercase shadow-lg italic">Enregistrer</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODALS ACTIONS -->
+    <div id="coach-modal" class="fixed inset-0 z-[110] bg-black/90 flex items-center justify-center p-4 hidden">
+        <div class="bg-white w-full max-w-sm rounded-[40px] p-6 text-center modal-animate shadow-2xl">
+            <div id="coach-modal-icon" class="text-6xl mb-2">👟</div>
+            <h2 id="coach-modal-title" class="text-2xl font-black mb-6 uppercase italic">ACTION ÉLÈVE</h2>
+            <input type="text" id="coach-modal-input" placeholder="PRÉNOM ÉLÈVE" class="w-full p-5 bg-slate-100 rounded-2xl mb-6 border-2 border-blue-500 outline-none font-black text-center text-xl uppercase">
+            <div class="flex gap-2">
+                <button onclick="closeCoachModal()" class="flex-1 py-4 bg-slate-100 text-slate-400 rounded-2xl font-black uppercase text-xs">Annuler</button>
+                <button onclick="confirmCoachAction()" class="flex-[2] py-4 bg-blue-600 text-white rounded-2xl font-black text-lg uppercase shadow-lg italic">Valider</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="ref-modal" class="fixed inset-0 z-[110] bg-black/90 flex items-center justify-center p-4 hidden">
+        <div class="bg-white w-full max-w-sm rounded-[40px] p-6 text-center modal-animate shadow-2xl">
+            <div id="ref-modal-icon" class="text-6xl mb-2">⚽</div>
+            <h2 id="ref-modal-title" class="text-2xl font-black mb-2 uppercase italic">TITRE</h2>
+            <p id="ref-modal-desc" class="bg-blue-50 p-4 rounded-2xl mb-4 text-slate-700 font-bold text-sm text-left"></p>
+            <input type="text" id="ref-modal-player" placeholder="PRÉNOM ÉLÈVE" class="w-full p-4 bg-slate-100 rounded-2xl mb-6 outline-none font-bold text-center border-2 border-transparent focus:border-blue-500 uppercase">
+            <div class="flex gap-2">
+                <button onclick="closeRefModal()" class="flex-1 py-4 bg-slate-100 text-slate-400 rounded-2xl font-black uppercase text-xs">Annuler</button>
+                <button onclick="confirmRefAction()" class="flex-[2] py-4 bg-slate-900 text-white rounded-2xl font-black text-lg uppercase italic shadow-lg">Confirmer</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="pdf-export-zone"><div id="pdf-inner-content"></div></div>
+
+    <script>
+        let currentModule = null, timer = 0, interval = null, isActive = false;
+        
+        const defaultRefData = () => ({ scores: { A: 0, B: 0 }, teams: { A: { name: "TEAM A", color: "#3b82f6" }, B: { name: "TEAM B", color: "#ef4444" } }, faults: { A: 0, B: 0 }, history: [] });
+        const defaultCoachData = () => ({ myTeamName: "MON ÉQUIPE", opponentName: "ADVERSAIRE", phase: 'attack', stats: { attack: 0, defense: 0 }, counters: { tir: 0, but: 0, passe: 0, conduite: 0 }, log: [] });
+        
+        let refData = defaultRefData();
+        let coachData = defaultCoachData();
+        let refPending = null, coachPending = null;
+
+        const RULES = {
+            goal: { title: "BUT !", icon: "⚽", desc: "Engagement au centre par l'équipe qui a encaissé." },
+            touch: { title: "TOUCHE", icon: "↔️", desc: "Sortie latérale. Remise à la main." },
+            corner: { title: "CORNER", icon: "🚩", desc: "Sortie fond par défenseur. Pied au coin." },
+            goalKick: { title: "6 MÈTRES", icon: "🥅", desc: "Sortie fond par attaquant. Main gardien." },
+            fault: { title: "COUP FRANC", icon: "💨", desc: "Faute technique. Ballon posé au sol." },
+            penalty: { title: "PENALTY", icon: "🎯", desc: "Faute grave dans la surface. Tir direct au but." },
+            yellow: { title: "CARTON JAUNE", icon: "🟨", desc: "Avertissement. Fair-play attendu." },
+            red: { title: "CARTON ROUGE", icon: "🟥", desc: "Expulsion. Sortie définitive du joueur." }
+        };
+
+        const COACH_ACTIONS = {
+            tir: { title: "Tir", icon: "👟" },
+            but: { title: "But", icon: "🎯" },
+            passe: { title: "Passe", icon: "➡️" },
+            conduite: { title: "Conduite", icon: "🏃" }
+        };
+
+        function askQuit() {
+            document.getElementById('custom-confirm').style.display = 'flex';
+        }
+
+        function closeConfirm() {
+            document.getElementById('custom-confirm').style.display = 'none';
+        }
+
+        function confirmQuit() {
+            if (isActive) toggleChrono();
+            document.getElementById('custom-confirm').style.display = 'none';
+            document.getElementById('role-selector').classList.remove('hidden');
+            document.getElementById('main-header').classList.add('hidden');
+            document.getElementById('module-referee').classList.add('hidden');
+            document.getElementById('module-coach').classList.add('hidden');
+            timer = 0;
+            updateChronoUI();
+            refData = defaultRefData();
+            coachData = defaultCoachData();
+            document.getElementById('ref-score-A').innerText = "0";
+            document.getElementById('ref-score-B').innerText = "0";
+            document.getElementById('ref-count-fault-A').innerText = "0";
+            document.getElementById('ref-count-fault-B').innerText = "0";
+            document.getElementById('ref-history-list').innerHTML = "";
+            document.getElementById('coach-log-list').innerHTML = "";
+            updateCoachCountersUI();
+            updatePossessionUI();
+            currentModule = null;
+        }
+
+        function initReferee() {
+            currentModule = 'referee';
+            document.getElementById('role-selector').classList.add('hidden');
+            document.getElementById('main-header').classList.remove('hidden');
+            document.getElementById('module-referee').classList.remove('hidden');
+            document.getElementById('view-title').innerText = "Arbitrage EPS";
+            switchRefTab('match');
+        }
+
+        function initCoach() {
+            currentModule = 'coach';
+            document.getElementById('role-selector').classList.add('hidden');
+            document.getElementById('main-header').classList.remove('hidden');
+            document.getElementById('module-coach').classList.remove('hidden');
+            document.getElementById('view-title').innerText = "Coaching EPS";
+            switchCoachTab('live');
+        }
+
+        function switchRefTab(tab) {
+            ['match', 'history', 'settings'].forEach(t => {
+                document.getElementById(`ref-sec-${t}`).classList.add('hidden');
+                document.getElementById(`ref-tab-${t}`)?.classList.remove('tab-active');
+            });
+            document.getElementById(`ref-sec-${tab}`).classList.remove('hidden');
+            document.getElementById(`ref-tab-${tab}`)?.classList.add('tab-active');
+        }
+
+        function switchCoachTab(tab) {
+            ['live', 'stats', 'config'].forEach(t => {
+                document.getElementById(`coach-sec-${t}`).classList.add('hidden');
+                document.getElementById(`coach-tab-${t}`)?.classList.remove('tab-active');
+            });
+            document.getElementById(`coach-sec-${tab}`).classList.remove('hidden');
+            document.getElementById(`coach-tab-${tab}`)?.classList.add('tab-active');
+        }
+
+        function toggleChrono() {
+            const btn = document.getElementById(currentModule === 'referee' ? 'ref-btn-chrono' : 'coach-btn-chrono');
+            if (!isActive) {
+                isActive = true;
+                interval = setInterval(() => {
+                    timer++;
+                    if (currentModule === 'coach') coachData.stats[coachData.phase]++;
+                    updateChronoUI();
+                }, 1000);
+                btn.innerText = "Pause";
+                btn.classList.add('bg-amber-600');
+            } else {
+                isActive = false;
+                clearInterval(interval);
+                btn.innerText = "Reprendre";
+                btn.classList.remove('bg-amber-600');
+                if (currentModule === 'referee') document.getElementById('ref-btn-export').classList.remove('hidden');
+                if (currentModule === 'coach') document.getElementById('coach-export-container').classList.remove('hidden');
+            }
+        }
+
+        function updateChronoUI() {
+            const mins = Math.floor(timer / 60).toString().padStart(2, '0');
+            const secs = (timer % 60).toString().padStart(2, '0');
+            document.getElementById('chrono-display').innerText = `${mins}:${secs}`;
+            if (currentModule === 'coach') updatePossessionUI();
+        }
+
+        function openRefModal(type, team) {
+            refPending = { type, team };
+            document.getElementById('ref-modal-icon').innerText = RULES[type].icon;
+            document.getElementById('ref-modal-title').innerText = RULES[type].title;
+            document.getElementById('ref-modal-desc').innerText = RULES[type].desc;
+            document.getElementById('ref-modal').classList.remove('hidden');
+            document.getElementById('ref-modal-player').focus();
+        }
+        function closeRefModal() { document.getElementById('ref-modal').classList.add('hidden'); }
+        function confirmRefAction() {
+            const { type, team } = refPending;
+            const player = document.getElementById('ref-modal-player').value.trim().toUpperCase() || "ANONYME";
+            
+            if (type === 'goal') {
+                refData.scores[team]++;
+                document.getElementById(`ref-score-${team}`).innerText = refData.scores[team];
+            } else if (['fault', 'penalty', 'yellow', 'red'].includes(type)) {
+                refData.faults[team]++;
+                document.getElementById(`ref-count-fault-${team}`).innerText = refData.faults[team];
+            }
+            
+            refData.history.unshift({ id: Date.now(), time: document.getElementById('chrono-display').innerText, type, team, player });
+            updateRefHistoryUI();
+            closeRefModal();
+            document.getElementById('ref-modal-player').value = "";
+        }
+        function updateRefHistoryUI() {
+            const list = document.getElementById('ref-history-list');
+            list.innerHTML = refData.history.map(e => `
+                <div class="p-3 bg-white rounded-2xl border flex items-center gap-3">
+                    <span class="text-[10px] font-mono font-bold text-slate-400">${e.time}</span>
+                    <span class="text-xl">${RULES[e.type].icon}</span>
+                    <div class="flex-1">
+                        <p class="text-[9px] font-black uppercase" style="color:${refData.teams[e.team].color}">${refData.teams[e.team].name}</p>
+                        <p class="font-bold text-xs uppercase italic">${RULES[e.type].title} (${e.player})</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+        function saveRefSettings() {
+            refData.teams.A.name = document.getElementById('ref-input-A').value.trim().toUpperCase() || "TEAM A";
+            refData.teams.B.name = document.getElementById('ref-input-B').value.trim().toUpperCase() || "TEAM B";
+            document.getElementById('ref-name-A').innerText = refData.teams.A.name;
+            document.getElementById('ref-name-B').innerText = refData.teams.B.name;
+            switchRefTab('match');
+        }
+        function openExitSelector(team) { document.getElementById(`exit-selector-${team}`).classList.add('active'); }
+        function closeExitSelector(team) { document.getElementById(`exit-selector-${team}`).classList.remove('active'); }
+
+        function setCoachPhase(p) {
+            coachData.phase = p;
+            document.getElementById('coach-btn-attack').className = p === 'attack' ? "flex-1 py-5 rounded-xl font-black uppercase text-sm bg-blue-600 text-white shadow-lg italic" : "flex-1 py-5 rounded-xl font-black uppercase text-sm text-slate-400 italic";
+            document.getElementById('coach-btn-defense').className = p === 'defense' ? "flex-1 py-5 rounded-xl font-black uppercase text-sm bg-slate-600 text-white shadow-lg italic" : "flex-1 py-5 rounded-xl font-black uppercase text-sm text-slate-400 italic";
+        }
+        function updatePossessionUI() {
+            const total = coachData.stats.attack + coachData.stats.defense;
+            const pAtt = total > 0 ? Math.round((coachData.stats.attack / total) * 100) : 50;
+            document.getElementById('coach-possession').innerText = `${pAtt}% / ${100-pAtt}%`;
+            document.getElementById('coach-bar-attack').style.width = `${pAtt}%`;
+            document.getElementById('coach-bar-defense').style.width = `${100-pAtt}%`;
+        }
+        function openCoachModal(type) {
+            coachPending = type;
+            document.getElementById('coach-modal-icon').innerText = COACH_ACTIONS[type].icon;
+            document.getElementById('coach-modal').classList.remove('hidden');
+            document.getElementById('coach-modal-input').focus();
+        }
+        function closeCoachModal() { document.getElementById('coach-modal').classList.add('hidden'); }
+        function confirmCoachAction() {
+            const player = document.getElementById('coach-modal-input').value.trim().toUpperCase() || "JOUEUR";
+            coachData.log.unshift({ id: Date.now(), time: document.getElementById('chrono-display').innerText, type: coachPending, player });
+            coachData.counters[coachPending]++;
+            updateCoachLogUI();
+            updateCoachCountersUI();
+            closeCoachModal();
+            document.getElementById('coach-modal-input').value = "";
+        }
+        function updateCoachLogUI() {
+            const list = document.getElementById('coach-log-list');
+            list.innerHTML = coachData.log.map(e => `
+                <div class="flex items-center gap-3 p-3 bg-white rounded-2xl border shadow-sm">
+                    <span class="font-mono font-bold text-slate-400 text-[10px]">${e.time}</span>
+                    <span class="text-xl">${COACH_ACTIONS[e.type].icon}</span>
+                    <div class="flex-1">
+                         <p class="font-black text-xs uppercase">${e.player}</p>
+                         <p class="text-[9px] font-bold text-slate-400 uppercase italic">${COACH_ACTIONS[e.type].title}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+        function updateCoachCountersUI() {
+            Object.keys(coachData.counters).forEach(key => {
+                const el = document.getElementById(`stat-count-${key}`);
+                if (el) el.innerText = coachData.counters[key];
+            });
+        }
+        function saveCoachSettings() {
+            coachData.myTeamName = document.getElementById('coach-input-myteam').value.trim().toUpperCase() || "MON ÉQUIPE";
+            coachData.opponentName = document.getElementById('coach-input-opp').value.trim().toUpperCase() || "ADVERSAIRE";
+            switchCoachTab('live');
+        }
+
+        function exportCoachPDF() {
+            const total = coachData.stats.attack + coachData.stats.defense;
+            const pAtt = total > 0 ? Math.round((coachData.stats.attack / total) * 100) : 50;
+            const container = document.getElementById('pdf-inner-content');
+            container.innerHTML = `
+                <div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b;">
+                    <h1 style="text-align: center; text-transform: uppercase; border-bottom: 5px solid #2563eb; padding-bottom: 15px;">BILAN COACHING</h1>
+                    <div style="margin-top: 20px; background: #f8fafc; padding: 15px; border-radius: 10px;">
+                        <p style="font-size: 16px; font-weight: bold;">${coachData.myTeamName} vs ${coachData.opponentName}</p>
+                        <p style="font-size: 11px;">Temps Total : ${document.getElementById('chrono-display').innerText}</p>
+                    </div>
+                    <div style="margin-top: 20px; display: flex; justify-content: space-between; align-items: center; background: #eff6ff; padding: 15px; border-radius: 10px;">
+                        <span style="font-weight: bold;">POSSESSION :</span>
+                        <span style="font-weight: 900; color: #2563eb; font-size: 16px;">${pAtt}% / ${100-pAtt}%</span>
+                    </div>
+                    <h2 style="margin-top: 30px; font-size: 12px; text-transform: uppercase; border-bottom: 1px solid #e2e8f0;">Statistiques de Match</h2>
+                    <div style="display: grid; grid-template-cols: 1fr 1fr; gap: 10px; margin-top: 10px;">
+                        <p>Tirs : <b>${coachData.counters.tir}</b></p>
+                        <p>Buts : <b>${coachData.counters.but}</b></p>
+                        <p>Passes : <b>${coachData.counters.passe}</b></p>
+                        <p>Conduites : <b>${coachData.counters.conduite}</b></p>
+                    </div>
+                </div>
+            `;
+            setTimeout(() => { html2pdf().from(container).save(`Coach_EPS_${coachData.myTeamName}.pdf`); }, 100);
+        }
+
+        function exportRefPDF() {
+            const container = document.getElementById('pdf-inner-content');
+            container.innerHTML = `
+                <div style="font-family: Arial, sans-serif; padding: 20px; color: #0f172a;">
+                    <h1 style="text-align: center; text-transform: uppercase; border-bottom: 5px solid #0f172a; padding-bottom: 15px;">BILAN ARBITRAGE</h1>
+                    <div style="margin-top: 30px; text-align: center;">
+                        <p style="font-size: 40px; font-weight: 900;">${refData.scores.A} - ${refData.scores.B}</p>
+                        <p style="font-size: 18px; font-weight: bold;">${refData.teams.A.name} VS ${refData.teams.B.name}</p>
+                    </div>
+                    <div style="margin-top: 20px; display: flex; justify-content: space-around;">
+                        <p>Fautes ${refData.teams.A.name} : <b>${refData.faults.A}</b></p>
+                        <p>Fautes ${refData.teams.B.name} : <b>${refData.faults.B}</b></p>
+                    </div>
+                </div>
+            `;
+            setTimeout(() => { html2pdf().from(container).save(`Arbitrage_EPS.pdf`); }, 100);
+        }
+    </script>
+</body>
+</html>
